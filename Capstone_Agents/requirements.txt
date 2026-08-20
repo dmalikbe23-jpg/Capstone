@@ -1,0 +1,14 @@
+fastapi==0.115.8
+uvicorn==0.34.0
+pydantic==2.13.4
+python-dotenv==1.2.2
+langgraph==1.2.7
+langchain-core==1.4.8
+google-genai==2.10.0
+requests==2.34.2
+python-multipart==0.0.30
+tensorflow-cpu==2.21.0
+numpy>=1.26,<3
+pillow>=10.4,<13
+pytest>=8.3,<9
+httpx>=0.28,<1

@@ -1,0 +1,58 @@
+/** @type {import('tailwindcss').Config} */
+module.exports = {
+  content: ['./App.tsx', './src/**/*.{js,jsx,ts,tsx}'],
+  presets: [require('nativewind/preset')],
+  theme: {
+    extend: {
+      colors: {
+        background: '#0A0A0A',
+        surface: '#141414',
+        'surface-raised': '#1E1E1E',
+        accent: '#C8A96E',
+        'accent-soft': '#C8A96E18',
+        'text-primary': '#F5F5F0',
+        'text-secondary': '#8A8A8A',
+        'text-tertiary': '#4A4A4A',
+        destructive: '#E05252',
+        success: '#52C99A',
+        border: '#2A2A2A',
+      },
+      fontFamily: {
+        display: ['PlayfairDisplay_700Bold'],
+        body: ['Inter_400Regular'],
+        'body-medium': ['Inter_500Medium'],
+        'body-semibold': ['Inter_600SemiBold'],
+        mono: ['Inter_400Regular'],
+      },
+      borderRadius: {
+        sm: '6px',
+        md: '12px',
+        lg: '18px',
+        xl: '24px',
+      },
+      spacing: {
+        1: '4px',
+        2: '8px',
+        3: '12px',
+        4: '16px',
+        5: '20px',
+        6: '24px',
+        8: '32px',
+        10: '40px',
+        12: '48px',
+        16: '64px',
+      },
+      fontSize: {
+        xs: ['11px', { lineHeight: '16px' }],
+        sm: ['13px', { lineHeight: '18px' }],
+        base: ['15px', { lineHeight: '22px' }],
+        md: ['17px', { lineHeight: '24px' }],
+        lg: ['20px', { lineHeight: '28px' }],
+        xl: ['24px', { lineHeight: '32px' }],
+        '2xl': ['30px', { lineHeight: '38px' }],
+        '3xl': ['38px', { lineHeight: '46px' }],
+      },
+    },
+  },
+  plugins: [],
+};
