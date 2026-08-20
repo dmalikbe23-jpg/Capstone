@@ -255,7 +255,11 @@ export const chatService = {
       params: { session_id: sessionId },
     })).data;
     return messages.map((message) => message.outfit
-      ? { ...message, outfit: { ...message.outfit, imageUrl: resolveApiUrl(message.outfit.imageUrl) } }
+      ? { ...message, outfit: {
+        ...message.outfit,
+        imageUrl: resolveApiUrl(message.outfit.imageUrl),
+        imageUrls: message.outfit.imageUrls?.map(resolveApiUrl),
+      } }
       : message);
   },
   async sendMessage(content: string, sessionId: string) {
@@ -264,7 +268,11 @@ export const chatService = {
       session_id: sessionId,
     })).data;
     return message.outfit
-      ? { ...message, outfit: { ...message.outfit, imageUrl: resolveApiUrl(message.outfit.imageUrl) } }
+      ? { ...message, outfit: {
+        ...message.outfit,
+        imageUrl: resolveApiUrl(message.outfit.imageUrl),
+        imageUrls: message.outfit.imageUrls?.map(resolveApiUrl),
+      } }
       : message;
   },
 };

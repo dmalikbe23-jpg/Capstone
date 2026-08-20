@@ -162,6 +162,7 @@ def critique_candidate(
     owned_item_ids: set[str],
     occasion_value: float,
     weather_value: float,
+    occasion: str = "casual",
 ) -> dict[str, Any]:
     issues: list[str] = []
     categories = {item["category"] for item in items}
@@ -171,7 +172,21 @@ def critique_candidate(
     complete = "Dress" in categories or {"Top", "Bottom"}.issubset(categories)
     if not complete:
         issues.append("incomplete_base_outfit")
-    if occasion_value < 45:
+    # Event occasions need a stronger occasion match so highly repeated or
+    # previously liked everyday clothes cannot overpower context suitability.
+    occasion_threshold = {
+        "date": 70.0,
+        "party": 65.0,
+        "festival": 65.0,
+        "wedding": 65.0,
+        "formal": 65.0,
+        "meeting": 60.0,
+        "office": 60.0,
+        "work": 60.0,
+        "interview": 70.0,
+        "travel": 55.0,
+    }.get(occasion.lower(), 45.0)
+    if occasion_value < occasion_threshold:
         issues.append("weak_occasion_match")
     if weather_value < 45:
         issues.append("weak_weather_match")

@@ -24,3 +24,18 @@ def test_critic_rejects_incomplete_or_unowned_outfits():
     assert "incomplete_base_outfit" in incomplete["issues"]
     assert unowned["passed"] is False
     assert "contains_unowned_item" in unowned["issues"]
+
+
+def test_date_critic_rejects_plain_look_but_accepts_date_ready_look():
+    plain = [
+        {"item_id": "top-1", "category": "Top"},
+        {"item_id": "bottom-1", "category": "Bottom"},
+    ]
+    dress = [{"item_id": "dress-1", "category": "Dress"}]
+
+    rejected = critique_candidate(plain, {"top-1", "bottom-1"}, 60, 85, "date")
+    accepted = critique_candidate(dress, {"dress-1"}, 90, 85, "date")
+
+    assert rejected["passed"] is False
+    assert "weak_occasion_match" in rejected["issues"]
+    assert accepted["passed"] is True

@@ -16,6 +16,12 @@ interface OutfitCardProps {
 export function OutfitCard({ outfit, compact, onPress, className }: OutfitCardProps) {
   const items = useWardrobeStore((s) => s.items);
   const outfitItems = items.filter((i) => outfit.itemIds.includes(i.id));
+  const imageUrls = outfit.imageUrls?.length
+    ? outfit.imageUrls
+    : outfitItems.length
+      ? outfitItems.map((item) => item.imageUrl)
+      : [outfit.imageUrl];
+  const visibleImages = imageUrls.slice(0, 4);
 
   return (
     <Pressable
@@ -26,8 +32,19 @@ export function OutfitCard({ outfit, compact, onPress, className }: OutfitCardPr
       }}
       className={cn('bg-surface rounded-md border border-border overflow-hidden', className)}
     >
-      <View className={cn('relative', compact ? 'h-40' : 'h-64')}>
-        <AppImage source={{ uri: outfit.imageUrl }} className="w-full h-full" contentFit="cover" />
+      <View className={cn('relative flex-row flex-wrap bg-background', compact ? 'h-40' : 'h-64')}>
+        {visibleImages.map((imageUrl, index) => (
+          <View
+            key={`${imageUrl}-${index}`}
+            style={{
+              width: visibleImages.length === 1 ? '100%' : '50%',
+              height: visibleImages.length <= 2 ? '100%' : '50%',
+            }}
+            className="p-0.5"
+          >
+            <AppImage source={{ uri: imageUrl }} className="w-full h-full" contentFit="cover" />
+          </View>
+        ))}
         <View className="absolute inset-0 bg-black/40" />
         <View className="absolute top-3 right-3">
           <CompatibilityRing score={outfit.compatibilityScore} size={compact ? 56 : 72} />

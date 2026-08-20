@@ -33,8 +33,29 @@ COLOR_FAMILIES = {
     "neutral": NEUTRALS,
 }
 FORMAL_WORDS = {
-    "blazer", "coat", "shirt", "dress", "trousers", "pumps", "heels",
+    "blazer", "coat", "shirt", "trousers", "pumps", "heels",
     "loafer", "suit", "tailored", "formal",
+}
+PROFESSIONAL_WORDS = {
+    "blazer", "shirt", "trousers", "loafer", "pumps", "suit", "tailored",
+    "structured", "professional", "office", "workwear",
+}
+PROFESSIONAL_DRESS_WORDS = {
+    "shirt dress", "blazer dress", "tailored dress", "structured dress",
+    "work dress", "office dress", "formal dress", "midi dress",
+}
+EVENT_WORDS = {
+    "cocktail", "evening", "party", "fancy", "festive", "sequin", "satin",
+    "silk", "velvet", "lace", "embellished", "gown", "heels", "pumps",
+    "statement", "jewel", "metallic", "saree", "lehenga", "anarkali", "kurta",
+}
+DATE_WORDS = {
+    "cocktail", "evening", "fancy", "satin", "silk", "velvet", "lace",
+    "fitted", "romantic", "statement", "heels", "pumps",
+}
+TRAVEL_WORDS = {
+    "casual", "relaxed", "comfortable", "breathable", "cotton", "linen",
+    "sneakers", "trainer", "flats", "jeans", "t-shirt", "tee", "jogger",
 }
 CASUAL_WORDS = {
     "t-shirt", "tee", "jeans", "sneakers", "hoodie", "shorts", "casual",
@@ -46,8 +67,11 @@ SPORT_WORDS = {
 
 def _words(items: Iterable[dict[str, Any]]) -> str:
     return " ".join(
-        f"{item['subcategory']} {item.get('garment_group', '')} "
-        f"{' '.join(item.get('style_tags', []))}"
+        f"{item.get('subcategory', '')} {item.get('garment_group', '')} "
+        f"{item.get('pattern', '') or ''} {item.get('fabric', '') or ''} "
+        f"{item.get('fit', '') or ''} "
+        f"{' '.join(item.get('style_tags') or [])} "
+        f"{' '.join(item.get('occasion_tags') or [])}"
         for item in items
     ).lower()
 
@@ -81,26 +105,69 @@ def occasion_score(items: list[dict[str, Any]], occasion: str) -> float:
     formal = sum(word in words for word in FORMAL_WORDS)
     casual = sum(word in words for word in CASUAL_WORDS)
     sport = sum(word in words for word in SPORT_WORDS)
-    if occasion in {"wedding", "interview", "formal", "meeting", "office", "work"}:
-        return min(100.0, 55 + formal * 12 - casual * 7)
+    categories = {item.get("category") for item in items}
+    has_dress = "Dress" in categories
+    has_separates = {"Top", "Bottom"}.issubset(categories)
+    event = sum(word in words for word in EVENT_WORDS)
+    if occasion in {"interview", "meeting", "office", "work"}:
+        # A generic "Dress" label does not establish professional formality.
+        # Business occasions prefer tailored separates; dresses qualify only
+        # when their metadata explicitly identifies a work-appropriate shape.
+        professional = sum(word in words for word in PROFESSIONAL_WORDS)
+        professional_dress = has_dress and any(
+            phrase in words for phrase in PROFESSIONAL_DRESS_WORDS
+        )
+        score = 52 + professional * 10 - casual * 8
+        if has_separates:
+            score += 15
+        if "Outerwear" in categories and any(
+            word in words for word in ("blazer", "tailored", "structured")
+        ):
+            score += 8
+        if has_dress:
+            score += 12 if professional_dress else -22
+        return max(0.0, min(100.0, score))
+    if occasion in {"wedding", "formal"}:
+        # Weddings need an event-level signal. A plain everyday top/trouser
+        # combination must not outrank a dress, suit, or festive garment just
+        # because the user has worn it before.
+        if has_dress:
+            score = 82 + min(18, event * 6 + formal * 3)
+        elif event or formal >= 2:
+            score = 66 + min(28, event * 8 + formal * 6)
+        else:
+            score = 32 + formal * 8 - casual * 5
+        return max(0.0, min(100.0, score))
     if occasion in {"gym", "workout", "sport"}:
         return min(100.0, 55 + sport * 15 - formal * 5)
     if occasion == "date":
-        has_dress = any(item.get("category") == "Dress" for item in items)
+        date_signal = sum(word in words for word in DATE_WORDS)
         has_outerwear = any(item.get("category") == "Outerwear" for item in items)
         has_accessory = any(item.get("category") == "Accessory" for item in items)
-        # A cohesive dress or intentionally layered look should outrank a generic
-        # top-and-bottom combination; item count alone is not fashion quality.
-        return min(
-            100.0,
-            66 + formal * 6 + (16 if has_dress else 0)
-            + (5 if has_outerwear else 0) + (4 if has_accessory else 0)
-            - casual * 5,
-        )
+        if has_dress:
+            score = 90 + min(10, date_signal * 4)
+        elif date_signal or event:
+            score = 76 + min(16, date_signal * 5 + event * 3)
+        else:
+            score = 56 + formal * 4 - casual * 3
+        score += (4 if has_outerwear else 0) + (4 if has_accessory else 0)
+        return max(0.0, min(100.0, score))
     if occasion in {"party", "festival"}:
-        has_dress = any(item.get("category") == "Dress" for item in items)
-        return min(100.0, 68 + formal * 7 + (10 if has_dress else 0))
-    return min(100.0, 72 + casual * 5)
+        if has_dress:
+            score = 86 + min(14, event * 5)
+        elif event:
+            score = 74 + min(22, event * 6)
+        else:
+            score = 40 + formal * 4 - casual * 3
+        return max(0.0, min(100.0, score))
+    if occasion == "travel":
+        travel = sum(word in words for word in TRAVEL_WORDS)
+        uncomfortable = sum(word in words for word in ("heels", "pumps", "bodycon", "gown"))
+        score = 68 + travel * 7 + (8 if has_separates else 0) - uncomfortable * 12
+        return max(0.0, min(100.0, score))
+    # Casual prioritises relaxed separates while still allowing an easy dress.
+    score = 70 + casual * 7 + (8 if has_separates else 0) + (3 if has_dress else 0)
+    return max(0.0, min(100.0, score))
 
 
 def weather_score(
@@ -218,6 +285,66 @@ def _explanation(
     return f"{names} form a complete outfit scoring {total}/100. {messages[strongest]}"
 
 
+def _select_diverse(
+    ranked: list[dict[str, Any]],
+    limit: int,
+) -> list[dict[str, Any]]:
+    """Greedily keep quality high while avoiding near-identical recommendations.
+
+    The first result is always the highest-scoring outfit. Later results receive a
+    temporary selection penalty when they reuse garments already present in the
+    selected set. The original compatibility score is left unchanged so it stays
+    meaningful in the API and UI.
+    """
+    if limit <= 0:
+        return []
+
+    remaining = list(ranked)
+    selected: list[dict[str, Any]] = []
+    while remaining and len(selected) < limit:
+        if not selected:
+            selected.append(remaining.pop(0))
+            continue
+
+        def diversified_score(candidate: dict[str, Any]) -> float:
+            candidate_ids = set(candidate["item_ids"])
+            maximum_jaccard = 0.0
+            maximum_base_overlap = 0
+            for chosen in selected:
+                chosen_ids = set(chosen["item_ids"])
+                union = candidate_ids | chosen_ids
+                maximum_jaccard = max(
+                    maximum_jaccard,
+                    len(candidate_ids & chosen_ids) / len(union) if union else 0.0,
+                )
+                chosen_base_ids = {
+                    item["item_id"]
+                    for item in chosen["items"]
+                    if item["category"] in {"Top", "Bottom", "Dress"}
+                }
+                candidate_base_ids = {
+                    item["item_id"]
+                    for item in candidate["items"]
+                    if item["category"] in {"Top", "Bottom", "Dress"}
+                }
+                maximum_base_overlap = max(
+                    maximum_base_overlap,
+                    len(candidate_base_ids & chosen_base_ids),
+                )
+            return (
+                candidate["compatibility_score"]
+                - maximum_jaccard * 22
+                - maximum_base_overlap * 8
+            )
+
+        best_index = max(
+            range(len(remaining)),
+            key=lambda index: (diversified_score(remaining[index]), -index),
+        )
+        selected.append(remaining.pop(best_index))
+    return selected
+
+
 def recommend(
     user_id: str,
     occasion: str,
@@ -266,6 +393,7 @@ def recommend(
             owned_item_ids,
             scores["occasion"],
             scores["weather"],
+            occasion,
         )
         rule_total = (
             scores["color"] * 0.18
@@ -302,7 +430,7 @@ def recommend(
                 ranked.append(entry)
     ranked.sort(key=lambda entry: entry["compatibility_score"], reverse=True)
     result = []
-    for entry in ranked[:limit]:
+    for entry in _select_diverse(ranked, limit):
         recommendation_id = f"rec_{uuid.uuid4().hex[:12]}"
         explanation = _explanation(
             entry["items"],

@@ -63,6 +63,7 @@ export interface Outfit {
   occasion: Occasion;
   compatibilityScore: number;
   imageUrl: string;
+  imageUrls?: string[];
   itemIds: string[];
   explanation: string;
   saved?: boolean;

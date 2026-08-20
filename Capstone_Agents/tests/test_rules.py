@@ -1,4 +1,5 @@
 from services.recommendation_service import (
+    _select_diverse,
     color_score,
     occasion_score,
     preference_score,
@@ -57,6 +58,80 @@ def test_formal_outfit_beats_casual_outfit_for_interview():
     assert occasion_score(formal, "interview") > occasion_score(casual, "interview")
 
 
+def test_generic_dress_is_rejected_for_business_meeting():
+    generic_dress = [
+        item("Dress", "Dark Blue", "Dress", garment_group="Dresses Ladies"),
+    ]
+
+    assert occasion_score(generic_dress, "meeting") < 45
+
+
+def test_tailored_separates_beat_generic_dress_for_meeting():
+    tailored = [
+        item("Shirt", "White", "Top", style_tags=["professional"]),
+        item("Tailored trousers", "Navy", "Bottom"),
+        item("Loafers", "Brown", "Footwear"),
+    ]
+    generic_dress = [item("Bodycon dress", "Black", "Dress")]
+
+    assert occasion_score(tailored, "meeting") > occasion_score(generic_dress, "meeting")
+
+
+def test_explicit_professional_dress_remains_eligible_for_meeting():
+    professional_dress = [
+        item("Tailored midi dress", "Navy", "Dress", style_tags=["workwear"]),
+    ]
+
+    assert occasion_score(professional_dress, "meeting") >= 45
+
+
+def test_date_prefers_dress_over_plain_everyday_separates():
+    dress = [item("Dress", "Black", "Dress")]
+    everyday = [
+        item("Cardigan", "Grey", "Top"),
+        item("Trousers", "Dark Blue", "Bottom"),
+    ]
+
+    assert occasion_score(dress, "date") > occasion_score(everyday, "date")
+
+
+def test_wedding_rejects_plain_everyday_separates_and_prefers_dress():
+    dress = [item("Dress", "Purple", "Dress")]
+    everyday = [
+        item("Cardigan", "Grey", "Top"),
+        item("Trousers", "Dark Blue", "Bottom"),
+    ]
+
+    assert occasion_score(everyday, "wedding") < 45
+    assert occasion_score(dress, "wedding") > occasion_score(everyday, "wedding")
+
+
+def test_party_prefers_fancy_look_over_plain_separates():
+    fancy = [
+        item("Cocktail dress", "Purple", "Dress", style_tags=["evening", "fancy"]),
+    ]
+    everyday = [
+        item("Cardigan", "Grey", "Top"),
+        item("Trousers", "Dark Blue", "Bottom"),
+    ]
+
+    assert occasion_score(fancy, "party") > occasion_score(everyday, "party")
+
+
+def test_travel_prefers_comfortable_separates_over_evening_dress():
+    comfortable = [
+        item("Cotton T-shirt", "White", "Top", style_tags=["relaxed"]),
+        item("Jeans", "Blue", "Bottom"),
+        item("Sneakers", "White", "Footwear"),
+    ]
+    evening = [
+        item("Evening gown", "Black", "Dress"),
+        item("Heels", "Black", "Footwear"),
+    ]
+
+    assert occasion_score(comfortable, "travel") > occasion_score(evening, "travel")
+
+
 def test_hot_weather_penalizes_heavy_outerwear():
     light = [item("T-shirt", "White", "Top"), item("Shorts", "Blue", "Bottom")]
     heavy = [item("Wool Coat", "Black", "Outerwear")]
@@ -83,3 +158,28 @@ def test_shift15m_model_scores_supported_outfit_pair():
     ])
     assert score is not None
     assert 0 <= score <= 100
+
+
+def test_recommendation_selection_returns_distinct_combinations():
+    def candidate(score, *pieces):
+        items = [
+            {"item_id": item_id, "category": category}
+            for item_id, category in pieces
+        ]
+        return {
+            "item_ids": [piece[0] for piece in pieces],
+            "items": items,
+            "compatibility_score": score,
+        }
+
+    ranked = [
+        candidate(92, ("top-1", "Top"), ("bottom-1", "Bottom")),
+        candidate(91, ("top-1", "Top"), ("bottom-2", "Bottom")),
+        candidate(88, ("top-2", "Top"), ("bottom-2", "Bottom")),
+    ]
+
+    selected = _select_diverse(ranked, 3)
+
+    assert selected[0]["item_ids"] == ["top-1", "bottom-1"]
+    assert selected[1]["item_ids"] == ["top-2", "bottom-2"]
+    assert len(selected) == 3

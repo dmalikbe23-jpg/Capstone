@@ -50,6 +50,15 @@ def stylist_reply(
     if recommendation:
         selected = {
             "item_ids": recommendation.get("item_ids", []),
+            "items": [
+                {
+                    "id": item.get("item_id"),
+                    "name": item.get("subcategory"),
+                    "category": item.get("category"),
+                    "color": item.get("color_name"),
+                }
+                for item in recommendation.get("items", [])
+            ],
             "compatibility_score": recommendation.get("compatibility_score"),
             "component_scores": recommendation.get("component_scores", {}),
             "explanation": recommendation.get("explanation"),
@@ -74,6 +83,10 @@ def stylist_reply(
         "pronouns, and messages such as 'I am confused'. "
         "When recommending an outfit, use ONLY item IDs present in selected_recommendation; "
         "never invent, replace, or claim the user owns another garment. "
+        "If selected_recommendation is present, directly recommend all of its listed items "
+        "as a complete look; do not ask the user to choose an item before giving the outfit. "
+        "When the user names a garment such as a skirt, explicitly say which selected top "
+        "is paired with that garment. "
         "Treat the compatibility score as supporting evidence, not certainty. "
         "When current_message_requests_an_outfit is false, have a normal helpful conversation "
         "and do not force a new outfit recommendation. "

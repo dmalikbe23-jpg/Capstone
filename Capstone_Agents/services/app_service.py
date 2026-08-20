@@ -240,6 +240,133 @@ def _recent_chat(user_id: str, session_id: str, limit: int = 16) -> list[dict[st
     ]
 
 
+def _recent_recommended_item_sets(
+    user_id: str,
+    session_id: str,
+    limit: int = 8,
+) -> list[set[str]]:
+    records = rows(
+        "SELECT metadata_json FROM chat_messages "
+        "WHERE user_id=? AND session_id=? AND role='assistant' "
+        "ORDER BY created_at DESC LIMIT ?",
+        (user_id, session_id, limit),
+    )
+    recent: list[set[str]] = []
+    for record in records:
+        try:
+            outfit = json.loads(record.get("metadata_json") or "{}").get("outfit") or {}
+            item_ids = set(outfit.get("itemIds") or [])
+            if item_ids:
+                recent.append(item_ids)
+        except (json.JSONDecodeError, TypeError):
+            continue
+    return recent
+
+
+def _select_chat_suggestion(
+    suggestions: list[dict[str, Any]],
+    message: str,
+    recent_item_sets: list[set[str]],
+) -> dict[str, Any] | None:
+    """Choose a relevant chat outfit without repeatedly showing the same pieces."""
+    if not suggestions:
+        return None
+
+    text = message.lower()
+    requested_colors = {
+        item["color_name"].lower()
+        for suggestion in suggestions
+        for item in suggestion["items"]
+        if item.get("color_name") and item["color_name"].lower() in text
+    }
+    asks_for_alternative = any(
+        phrase in text
+        for phrase in ("another", "different", "else", "other option", "not this", "change it")
+    )
+    asks_for_summer = any(
+        phrase in text
+        for phrase in ("summer", "summery", "sunny", "hot weather", "warm weather", "lightweight")
+    )
+    garment_aliases = {
+        "skirt": ("skirt",),
+        "trouser": ("trouser", "pants", "jeans"),
+        "pants": ("trouser", "pants", "jeans"),
+        "jeans": ("jeans",),
+        "shirt": ("shirt",),
+        "top": ("top", "shirt", "blouse", "tee", "cardigan"),
+        "dress": ("dress", "gown"),
+        "shoe": ("shoe", "sneaker", "heel", "loafer", "boot", "sandal"),
+    }
+    requested_garments = {
+        alias
+        for trigger, aliases in garment_aliases.items()
+        if trigger in text
+        for alias in aliases
+    }
+
+    # For a date, prefer a complete dress look whenever the wardrobe has one.
+    # This prevents a generic H&M label such as "Jersey Fancy" from making an
+    # everyday cardigan-and-trouser pair outrank an actual date dress. Diversity
+    # is then applied between the eligible dress looks, not across weaker looks.
+    eligible = suggestions
+    if requested_garments:
+        garment_matches = [
+            suggestion
+            for suggestion in eligible
+            if any(
+                any(alias in str(item.get("subcategory") or "").lower() for alias in requested_garments)
+                for item in suggestion["items"]
+            )
+        ]
+        if garment_matches:
+            eligible = garment_matches
+    if "date" in text:
+        dress_suggestions = [
+            suggestion
+            for suggestion in suggestions
+            if any(item.get("category") == "Dress" for item in suggestion["items"])
+        ]
+        if dress_suggestions:
+            eligible = dress_suggestions
+
+    def selection_score(suggestion: dict[str, Any]) -> float:
+        candidate_ids = set(suggestion["item_ids"])
+        score = float(suggestion["compatibility_score"])
+        if requested_colors:
+            colors = {
+                item.get("color_name", "").lower()
+                for item in suggestion["items"]
+            }
+            score += 35 if colors & requested_colors else -60
+        if asks_for_summer:
+            summer_signals = 0
+            winter_signals = 0
+            for item in suggestion["items"]:
+                seasons = {str(value).lower() for value in (item.get("seasons") or [])}
+                words = " ".join(
+                    str(item.get(key) or "")
+                    for key in ("subcategory", "garment_group", "fabric", "style_tags")
+                ).lower()
+                summer_signals += int("summer" in seasons)
+                summer_signals += sum(word in words for word in ("cotton", "linen", "light", "breathable"))
+                winter_signals += int("winter" in seasons)
+                winter_signals += sum(word in words for word in ("wool", "coat", "fleece", "heavy"))
+            score += summer_signals * 8 - winter_signals * 10
+        for index, previous_ids in enumerate(recent_item_sets):
+            overlap = len(candidate_ids & previous_ids)
+            if not overlap:
+                continue
+            recency_weight = max(1, 4 - index)
+            score -= overlap * 12 * recency_weight
+            if candidate_ids == previous_ids:
+                score -= 35 * recency_weight
+                if asks_for_alternative and index == 0:
+                    score -= 100
+        return score
+
+    return max(eligible, key=selection_score)
+
+
 def _offline_chat_reply(
     content: str,
     user: dict[str, Any],
@@ -275,6 +402,7 @@ def chat(user_id: str, content: str, session_id: str = "legacy") -> dict:
         (user_id,),
     )
     history = _recent_chat(user_id, session_id)
+    recent_item_sets = _recent_recommended_item_sets(user_id, session_id)
     wants_outfit = _requests_outfit(content)
     outfit = None
     best = None
@@ -288,23 +416,8 @@ def chat(user_id: str, content: str, session_id: str = "legacy") -> dict:
 
         suggestions, _agent_trace = recommend(user_id, occasion, 25.0, "Unknown", 12)
         if suggestions:
-            requested_colors = {
-                item["color_name"].lower()
-                for item in items
-                if item["color_name"].lower() in text
-            }
-            best = next(
-                (
-                    suggestion
-                    for suggestion in suggestions
-                    if requested_colors
-                    and any(
-                        item["color_name"].lower() in requested_colors
-                        for item in suggestion["items"]
-                    )
-                ),
-                suggestions[0],
-            )
+            best = _select_chat_suggestion(suggestions, content, recent_item_sets)
+            assert best is not None
             selected = ", ".join(
                 f"{item['color_name']} {item['subcategory']}" for item in best["items"]
             )
@@ -318,6 +431,7 @@ def chat(user_id: str, content: str, session_id: str = "legacy") -> dict:
                 "occasion": occasion,
                 "compatibilityScore": best["compatibility_score"],
                 "imageUrl": best["items"][0]["image_url"],
+                "imageUrls": [item["image_url"] for item in best["items"]],
                 "itemIds": best["item_ids"],
                 "explanation": best["explanation"],
                 "componentScores": best["component_scores"],

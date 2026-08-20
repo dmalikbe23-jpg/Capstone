@@ -82,6 +82,13 @@ export function AIStylistScreen() {
       </View>
 
       <View className="flex-1 items-center justify-center">
+        {!!currentOutfits.length && (
+          <View className="absolute top-0 left-4 z-20 rounded-full bg-background/90 border border-border px-3 py-2">
+            <Text className="text-accent font-mono text-xs">
+              Combination {(outfits?.length ?? currentOutfits.length) - currentOutfits.length + 1} of {outfits?.length ?? currentOutfits.length}
+            </Text>
+          </View>
+        )}
         {currentOutfits.slice(0, 3).map((outfit, index) => (
           <SwipeCard
             key={outfit.id}
@@ -145,8 +152,27 @@ function SwipeCard({
     <GestureDetector gesture={gesture}>
       <Animated.View style={[style, { width: width - 32 }]} className="absolute">
         <View className="bg-surface rounded-lg border border-border overflow-hidden">
-          <View className="h-80 relative">
-            <AppImage source={{ uri: outfit.imageUrl }} className="w-full h-full" contentFit="cover" />
+          <View className="h-80 relative bg-background flex-row flex-wrap">
+            {outfitItems.length ? outfitItems.slice(0, 4).map((item) => {
+              const visibleCount = Math.min(outfitItems.length, 4);
+              return (
+                <View
+                  key={item.id}
+                  style={{
+                    width: visibleCount === 1 ? '100%' : '50%',
+                    height: visibleCount <= 2 ? '100%' : '50%',
+                  }}
+                  className="p-1"
+                >
+                  <AppImage source={{ uri: item.imageUrl }} className="w-full h-full rounded-sm" contentFit="cover" />
+                  <View className="absolute bottom-2 left-2 rounded-full bg-black/75 px-2 py-1">
+                    <Text className="text-white text-xs font-mono">{item.name}</Text>
+                  </View>
+                </View>
+              );
+            }) : (
+              <AppImage source={{ uri: outfit.imageUrl }} className="w-full h-full" contentFit="cover" />
+            )}
             <View className="absolute top-4 right-4">
               <CompatibilityRing score={outfit.compatibilityScore} size={72} />
             </View>
@@ -154,11 +180,9 @@ function SwipeCard({
           <View className="p-4">
             <Text className="text-text-primary font-display text-xl">{outfit.name}</Text>
             <Text className="text-text-secondary font-body text-sm mt-1">{outfit.explanation}</Text>
-            <View className="flex-row gap-2 mt-3">
-              {outfitItems.map((item) => (
-                <AppImage key={item.id} source={{ uri: item.imageUrl }} className="w-12 h-12 rounded-sm" contentFit="cover" />
-              ))}
-            </View>
+            <Text className="text-text-secondary font-mono text-xs mt-3">
+              {outfitItems.map((item) => item.name).join(' + ')}
+            </Text>
             <View className="flex-row justify-around mt-4 pt-4 border-t border-border">
               <Pressable accessibilityLabel="Skip outfit" onPress={onSkip} className="items-center">
                 <Ionicons name="close" size={28} color="#E05252" />
